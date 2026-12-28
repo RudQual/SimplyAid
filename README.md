@@ -11,6 +11,7 @@ inspections, incidents and Factories Act, 1948 compliance (Sections 45 & 88) in 
 | **Inventory** | Catalog of supplies (CRUD, archive) with stock aggregated live across all kits — search, filters, sorting, pagination, CSV export. |
 | **Stock management** | Restock (new batch), use/dispense (earliest expiry first, never hands out expired units), corrections with a mandatory reason, remove expired batches, required quantity (low-stock threshold) per kit item. Quantities can never go negative. Every movement is written to an append-only ledger. |
 | **Expiry tracking** | Every batch classified as expired / ≤ 7 days / ≤ 30 days / ≤ 90 days / healthy, with a 6-month outlook. Checked automatically on a schedule. |
+| **Restock planning** | Suggests what to order, for which kit and how urgently, from past use and expiry dates. Forecast methods are tested on the company's own history (see below). |
 | **Inspections** | Checklist pre-filled from recorded stock, deficiencies (resolvable later), suggested result, compliance snapshot stored with every inspection, next due date scheduled automatically. |
 | **Compliance** | Kit scores from four defined rules plus six statutory checks (see below), department view, action items, PDF report. |
 | **Incidents** | Self-reported, manager-assisted and SOS incidents; manager confirmation and doctor review workflow; supplies used are deducted from the kit exactly once; Form 18 PDF for reportable accidents. |
@@ -50,6 +51,18 @@ The company score is 50 % the average kit score and 50 % six statutory checks, e
 one kit per 150 workers (Section 45(1)), kits fully stocked, no expired supplies, inspections on schedule,
 certified person in charge (Section 45(2)), Form 18 filed for reportable accidents (Section 88).
 
+## How restock planning works
+
+1. **Usage history.** The stock ledger gives the units used per item and day. If 5 were needed and only 2 were there, the demand counts as 5.
+2. **Forecast.** Three methods are compared: a 4-week average, a weighted average and Croston's method for rarely used items.
+   Each one forecasts two weeks at many points in the past, seeing only what was known then. The plain average stays unless another method is at least 5% better.
+3. **Look ahead.** For each kit item, the coming days are played forward: use takes the earliest-expiring batch first, and expired units drop out.
+4. **Suggestion.** If the kit would fall below its required quantity before an order could arrive (plus a week), it suggests enough to last the chosen period, with a safety margin.
+   It never covers more days than the item's shelf life.
+
+With less than 28 days of history, kits are only filled up to their required quantity. Nothing is ordered automatically.
+The demo company's usage history is made up, so its forecast errors say nothing about a real workplace.
+
 ## Getting started
 
 **Requirements:** Node.js **22.12+** (or 20.19+; Vite 8 requirement) and MongoDB 6+.
@@ -81,10 +94,10 @@ Set `ENABLE_DEMO_LOGIN=true` to show the one-click demo panel on the sign-in pag
 npm test
 ```
 
-Runs 40 API/integration tests against an isolated in-memory MongoDB: authentication, authorization and tenant isolation,
+Runs 67 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
 inventory CRUD, stock integrity (FIFO, no negatives, no lost concurrent updates, no resurrected stock), expiry, the
 monitoring job and alert de-duplication, the incident workflow, inspections and compliance, notifications, user/role
-management, the activity log and report exports.
+management, the activity log, report exports and restock planning. The forecast itself has unit tests.
 
 ### Production
 
