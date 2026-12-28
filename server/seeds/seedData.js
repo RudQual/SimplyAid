@@ -16,6 +16,7 @@ const QrScanLog = require('../models/QrScanLog');
 const Inspection = require('../models/Inspection');
 const AuditLog = require('../models/AuditLog');
 const StockTransaction = require('../models/StockTransaction');
+const { buildLedger } = require('./usageHistory');
 const Counter = require('../models/Counter');
 const ExpirySchedule = require('../models/ExpirySchedule');
 const MedicalProfile = require('../models/MedicalProfile');
@@ -552,17 +553,15 @@ const seedDB = async () => {
     }
     console.log('🔍 Inspection history created');
 
-    // Opening stock entries in the movement ledger
-    const ledger = [];
-    boxes.forEach((box) => box.items.forEach((i) => i.stocks.forEach((st) => ledger.push({
-      company: company._id, box: box._id, boxCode: box.boxId, item: i.item,
-      itemName: (items.find((it) => String(it._id) === String(i.item)) || {}).name,
-      type: 'restock', quantityChange: st.quantity, quantityBefore: 0, quantityAfter: st.quantity,
-      batchNumber: st.batchNumber, expiryDate: st.expiryDate, reason: 'Opening stock', performedByName: 'Seed data',
-      createdAt: st.addedAt
-    }))));
+    // Stock movement ledger: opening stock, four months of use, and restocks
+    let usageSeed = 2024; // its own random numbers, so the rest of the demo data stays the same
+    const ledger = buildLedger({
+      boxes, items, companyId: company._id,
+      departmentCode: (box) => (depts.find((d) => String(d._id) === String(box.department)) || {}).code,
+      rand: () => { usageSeed = (usageSeed * 1664525 + 1013904223) % 4294967296; return usageSeed / 4294967296; }
+    });
     await StockTransaction.insertMany(ledger);
-    console.log(`📒 ${ledger.length} opening stock movements recorded`);
+    console.log(`📒 ${ledger.length} stock movements recorded`);
 
     // A few sample incidents
     const findU = (name) => users.find((u) => u.name === name);
