@@ -52,6 +52,7 @@ const createApp = () => {
   app.use('/api/treatments', require('./routes/treatmentRoutes'));
   app.use('/api/medical-profiles', require('./routes/medicalProfileRoutes'));
   app.use('/api/audit-logs', require('./routes/auditLogRoutes'));
+  app.use('/api/restock', require('./routes/restockRoutes'));
   app.use('/api/expiry', require('./routes/expiryRoutes'));
   app.use('/api/compliance', require('./routes/complianceRoutes'));
   app.use('/api/inspections', require('./routes/inspectionRoutes'));
