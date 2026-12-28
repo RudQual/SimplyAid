@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Bell, AlertTriangle, FilePlus2, ClipboardCheck, Stethoscope, ScanLine, Boxes, Package, CalendarClock,
-  ArrowLeftRight, ShieldCheck, SearchCheck, FileBarChart, LineChart, Users, Building2, History, Settings, QrCode, UserRound
+  ArrowLeftRight, ShieldCheck, SearchCheck, FileBarChart, LineChart, Users, Building2, History, Settings, QrCode, UserRound, ShoppingCart
 } from 'lucide-react';
 
 /**
@@ -30,6 +30,7 @@ export const NAV_SECTIONS = [
     items: [
       { to: '/kits', label: 'First aid kits', icon: Boxes, roles: ['admin', 'doctor', 'manager'] },
       { to: '/inventory', label: 'Inventory', icon: Package, roles: ['admin', 'doctor', 'manager'] },
+      { to: '/restock', label: 'Restock planning', icon: ShoppingCart, roles: ['admin', 'doctor', 'manager'] },
       { to: '/expiry', label: 'Expiry tracking', icon: CalendarClock, roles: ['admin', 'doctor', 'manager'] },
       { to: '/stock-movements', label: 'Stock movements', icon: ArrowLeftRight, roles: ['admin', 'doctor', 'manager'] }
     ]

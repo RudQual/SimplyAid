@@ -167,6 +167,9 @@ export const getMedicalProfile = (employeeId) => API.get(`/medical-profiles/${em
 export const updateMedicalProfile = (employeeId, data) => API.put(`/medical-profiles/${employeeId}`, data);
 export const getEmergencyCard = (employeeId) => API.get(`/medical-profiles/${employeeId}/emergency`);
 
+// Restock planning
+export const getRestockPlan = (params) => API.get('/restock', { params });
+
 // Expiry
 export const getExpiryDashboard = (params) => API.get('/expiry/dashboard', { params });
 export const getExpiringItems = (params) => API.get('/expiry/items', { params });

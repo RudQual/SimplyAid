@@ -29,6 +29,7 @@ const KitByCode = lazy(() => import('./pages/KitByCode'));
 const Inventory = lazy(() => import('./pages/Inventory'));
 const InventoryItemDetail = lazy(() => import('./pages/InventoryItemDetail'));
 const Expiry = lazy(() => import('./pages/Expiry'));
+const Restock = lazy(() => import('./pages/Restock'));
 const StockMovements = lazy(() => import('./pages/StockMovements'));
 const Compliance = lazy(() => import('./pages/Compliance'));
 const Inspections = lazy(() => import('./pages/Inspections'));
@@ -108,6 +109,7 @@ const AppLayout = () => {
               <Route path="/kits/:id/inspect" element={<Protected roles={STAFF}><KitInspection /></Protected>} />
               <Route path="/inventory" element={<Protected roles={STAFF}><Inventory /></Protected>} />
               <Route path="/inventory/:id" element={<Protected roles={STAFF}><InventoryItemDetail /></Protected>} />
+              <Route path="/restock" element={<Protected roles={STAFF}><Restock /></Protected>} />
               <Route path="/expiry" element={<Protected roles={STAFF}><Expiry /></Protected>} />
               <Route path="/stock-movements" element={<Protected roles={STAFF}><StockMovements /></Protected>} />
 
