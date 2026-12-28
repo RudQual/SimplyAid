@@ -110,6 +110,7 @@ describe('Restock plan', () => {
   test('ten days of history is not enough to forecast from', async () => {
     const kit = await createKit(tokens.other, 'B-1', B.prod, [[B.items[0], 4], [B.items[1], 2]]);
     await used(B.company, kit, B.items[0], 10, 8);
+    await used(B.company, kit, B.items[0], 3, 8);
     const { data } = (await plan(tokens.other)).body;
     assert.deepEqual([data.historyDays, data.enoughHistory, data.suggestions], [10, false, []]);
   });
