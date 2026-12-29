@@ -4,6 +4,7 @@ const StockTransaction = require('../models/StockTransaction');
 const User = require('../models/User');
 const Department = require('../models/Department');
 const stock = require('../services/stockService');
+const { transfer } = require('../services/transferService');
 const { aggregateCatalog, inventorySummary } = require('../services/inventoryService');
 const { evaluateBox } = require('../services/complianceService');
 const { classify } = require('../services/expiryService');
@@ -35,6 +36,8 @@ const presentBox = (box, { detailed = false } = {}) => {
   box.computeStatus();
   const compliance = evaluateBox(box);
   const obj = box.toObject({ virtuals: false });
+  delete obj.outgoing;
+  delete obj.incoming;
   obj.compliance = { score: compliance.score, status: compliance.status, issues: compliance.issues };
   obj.items = obj.items.map((i) => {
     const qty = (i.stocks || []).reduce((s, b) => s + (b.quantity || 0), 0);
@@ -449,6 +452,18 @@ exports.dispenseItem = async (req, res) => {
   const t = result.transactions[0];
   stockAudit(req, result.box, 'Dispensed item', `${t.quantityChange} ${t.itemName} (${t.quantityBefore} → ${t.quantityAfter})`);
   await respondWithKit(req, res, result, `Dispensed ${-t.quantityChange} unit(s) of ${t.itemName}`);
+};
+
+// @route POST /api/inventory/boxes/:id/items/:itemId/transfer  body: { to, quantity, reason }
+exports.transferItem = async (req, res) => {
+  const { box, target, item, quantity, status } = await transfer(ctxFor(req, { boxId: req.params.id }), {
+    to: req.body.to, itemId: req.params.itemId, quantity: req.body.quantity, reason: req.body.reason
+  });
+  if (status === 'returned') throw ApiError.conflict(`${target.boxId} can't take ${item} any more. The units are back in ${box.boxId}.`);
+  stockAudit(req, box, 'Moved stock to another kit', `${quantity} ${item}: ${box.boxId} → ${target.boxId}`);
+  await respondWithKit(req, res, { box }, status === 'pending'
+    ? `${quantity} unit(s) of ${item} left ${box.boxId}. They will show up in ${target.boxId} within half an hour.`
+    : `Moved ${quantity} unit(s) of ${item} to ${target.boxId}`);
 };
 
 // @route POST /api/inventory/boxes/:id/items/:itemId/adjust

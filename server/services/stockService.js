@@ -140,6 +140,11 @@ const restock = (ctx, { itemId, quantity, batchNumber, expiryDate, manufacturing
   });
 };
 
+/** Everything about a batch except its quantity and id. */
+const batchDetails = ({ batchNumber, expiryDate, manufacturingDate, supplier, purchaseDate, addedAt }) => ({
+  batchNumber, expiryDate, manufacturingDate, supplier, purchaseDate, addedAt
+});
+
 /**
  * Remove units of an item, oldest expiry first.
  *  - Manual dispensing (allowShortfall=false) never hands out expired units and
@@ -156,15 +161,17 @@ const dispenseFromBoxItem = (boxItem, quantity, { allowShortfall, now = new Date
     throw ApiError.conflict(`Only ${available} usable unit(s) of ${itemName(boxItem)} available in this kit`);
   }
   let remaining = quantity;
+  const taken = [];
   for (const stock of dispenseOrder(pool, now)) {
     if (remaining <= 0) break;
     const take = Math.min(remaining, stock.quantity);
     stock.quantity -= take;
+    if (take > 0) taken.push({ ...batchDetails(stock), quantity: take });
     remaining -= take;
   }
   boxItem.stocks = boxItem.stocks.filter((s) => s.quantity > 0);
   const after = qtyOf(boxItem);
-  return { before, after, shortfall: Math.max(0, remaining) };
+  return { before, after, shortfall: Math.max(0, remaining), taken };
 };
 
 const dispense = (ctx, { itemId, quantity, reason, allowShortfall = false }) => {
@@ -437,6 +444,11 @@ module.exports = {
   deductForIncident,
   deductForTreatment,
   dispenseOrder,
+  dispenseFromBoxItem,
+  findBoxItem,
+  itemName,
+  qtyOf,
+  toInt,
   sameId,
   idOf
 };

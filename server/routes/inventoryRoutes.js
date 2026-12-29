@@ -89,6 +89,13 @@ router.post('/boxes/:id/items/:itemId/restock', authorize(...MANAGE),
   inv.restockItem);
 router.post('/boxes/:id/items/:itemId/dispense', authorize(...MANAGE),
   validate([qty(1), body('reason').optional().isString().isLength({ max: 500 })]), inv.dispenseItem);
+router.post('/boxes/:id/items/:itemId/transfer', authorize(...MANAGE),
+  validate([
+    qty(1),
+    body('to').isMongoId().withMessage('Select a kit'),
+    body('reason').optional().isString().isLength({ max: 500 })
+  ]),
+  inv.transferItem);
 router.post('/boxes/:id/items/:itemId/adjust', authorize(...MANAGE),
   validate([
     body('stockId').isMongoId().withMessage('Select a batch'),

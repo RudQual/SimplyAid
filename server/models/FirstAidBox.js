@@ -33,6 +33,25 @@ const boxItemSchema = new mongoose.Schema({
   purchaseDate: { type: Date }
 }, { _id: false });
 
+// Units that have left this kit and haven't arrived in the other one yet. See transferService.
+const outgoingSchema = new mongoose.Schema({
+  to: { type: mongoose.Schema.Types.ObjectId, ref: 'FirstAidBox', required: true },
+  toCode: { type: String, trim: true },
+  item: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryItem', required: true },
+  itemName: { type: String, trim: true },
+  batches: [stockEntrySchema],
+  reason: { type: String, trim: true, maxlength: 500 },
+  by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  byName: { type: String, trim: true },
+  startedAt: { type: Date, required: true }
+}, { _id: true });
+
+// Transfers this kit has already decided on, so that none is handled twice.
+const incomingSchema = new mongoose.Schema({
+  accepted: { type: Boolean, required: true },
+  at: { type: Date, required: true }
+}, { _id: true }); // the id of the transfer
+
 const inspectionLogSchema = new mongoose.Schema({
   inspectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   inspection: { type: mongoose.Schema.Types.ObjectId, ref: 'Inspection' },
@@ -50,6 +69,8 @@ const firstAidBoxSchema = new mongoose.Schema({
   classType: { type: String, enum: ['A', 'B', 'C'], required: [true, 'Class type is required'], default: 'B' },
   inCharge: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   items: [boxItemSchema],
+  outgoing: [outgoingSchema],
+  incoming: [incomingSchema],
   inspectionLogs: [inspectionLogSchema],
   lastInspectionDate: { type: Date },
   nextInspectionDue: { type: Date },
@@ -169,5 +190,6 @@ firstAidBoxSchema.index({ qrCodeId: 1 }, { unique: true, partialFilterExpression
 firstAidBoxSchema.index({ company: 1, isActive: 1, department: 1 });
 firstAidBoxSchema.index({ company: 1, status: 1 });
 firstAidBoxSchema.index({ 'items.item': 1 });
+firstAidBoxSchema.index({ 'outgoing.startedAt': 1 }, { sparse: true });
 
 module.exports = mongoose.model('FirstAidBox', firstAidBoxSchema);

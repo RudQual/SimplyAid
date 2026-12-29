@@ -242,6 +242,9 @@ const claimRun = async (now = new Date()) => {
 
 const tick = async () => {
   try {
+    // Before the daily claim: units on their way between two kits shouldn't wait a day.
+    // Several servers may do this at once, see transferService.
+    await require('./transferService').finishOpenTransfers();
     const claimed = await claimRun();
     if (!claimed) return null;
     const totals = await runAllChecks();

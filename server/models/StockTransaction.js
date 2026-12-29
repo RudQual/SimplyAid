@@ -13,7 +13,7 @@ const stockTransactionSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['restock', 'dispense', 'adjustment', 'expired_removal', 'item_added', 'item_removed', 'kit_retired']
+    enum: ['restock', 'dispense', 'adjustment', 'expired_removal', 'item_added', 'item_removed', 'kit_retired', 'transfer_out', 'transfer_in']
   },
   quantityChange: { type: Number, required: true },
   quantityBefore: { type: Number, required: true, min: 0 },
@@ -21,9 +21,9 @@ const stockTransactionSchema = new mongoose.Schema({
   batchNumber: { type: String, trim: true },
   expiryDate: { type: Date },
   reason: { type: String, trim: true, maxlength: 500 },
-  // What triggered the movement (an incident, a treatment, an inspection, ...)
+  // What triggered the movement (an incident, a treatment, the other kit of a transfer, ...)
   reference: {
-    model: { type: String, enum: ['Incident', 'TreatmentRecord', 'Inspection', null] },
+    model: { type: String, enum: ['Incident', 'TreatmentRecord', 'Inspection', 'FirstAidBox', null] },
     id: { type: mongoose.Schema.Types.ObjectId },
     label: { type: String, trim: true }
   },
