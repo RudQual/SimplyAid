@@ -9,9 +9,9 @@ inspections, incidents and Factories Act, 1948 compliance (Sections 45 & 88) in 
 |---|---|
 | **First aid kits** | Create, edit, retire kits; contents list generated from the statutory Class A/B/C quantities; person in charge; QR labels; per-kit compliance score. |
 | **Inventory** | Catalog of supplies (CRUD, archive) with stock aggregated live across all kits — search, filters, sorting, pagination, CSV export. |
-| **Stock management** | Restock (new batch), use/dispense (earliest expiry first, never hands out expired units), corrections with a mandatory reason, remove expired batches, required quantity (low-stock threshold) per kit item. Quantities can never go negative. Every movement is written to an append-only ledger. |
+| **Stock management** | Restock (new batch), use/dispense (earliest expiry first, never hands out expired units), corrections with a mandatory reason, remove expired batches, move units to another kit, required quantity (low-stock threshold) per kit item. Quantities can never go negative. Every movement is written to an append-only ledger. |
 | **Expiry tracking** | Every batch classified as expired / ≤ 7 days / ≤ 30 days / ≤ 90 days / healthy, with a 6-month outlook. Checked automatically on a schedule. |
-| **Restock planning** | Suggests what to order, for which kit and how urgently, from past use and expiry dates. Forecast methods are tested on the company's own history (see below). |
+| **Restock planning** | Suggests what to order, for which kit and how urgently, from past use and expiry dates, and which kits have some to spare. Forecast methods are tested on the company's own history (see below). |
 | **Inspections** | Checklist pre-filled from recorded stock, deficiencies (resolvable later), suggested result, compliance snapshot stored with every inspection, next due date scheduled automatically. |
 | **Compliance** | Kit scores from four defined rules plus six statutory checks (see below), department view, action items, PDF report. |
 | **Incidents** | Self-reported, manager-assisted and SOS incidents; manager confirmation and doctor review workflow; supplies used are deducted from the kit exactly once; Form 18 PDF for reportable accidents. |
@@ -59,6 +59,7 @@ certified person in charge (Section 45(2)), Form 18 filed for reportable acciden
 3. **Look ahead.** For each kit item, the coming days are played forward: use takes the earliest-expiring batch first, and expired units drop out.
 4. **Suggestion.** If the kit would fall below its required quantity before an order could arrive (plus a week), it suggests enough to last the chosen period, with a safety margin.
    It never covers more days than the item's shelf life.
+5. **Move before buying.** Kits that need nothing may give what they can do without, from two kits at most. A move is only suggested if it makes the order smaller, so units that expire too soon stay where they are.
 
 With less than 28 days of history, kits are only filled up to their required quantity. Nothing is ordered automatically.
 The demo company's usage history is made up, so its forecast errors say nothing about a real workplace.
@@ -94,8 +95,8 @@ Set `ENABLE_DEMO_LOGIN=true` to show the one-click demo panel on the sign-in pag
 npm test
 ```
 
-Runs 80 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
-inventory CRUD, stock integrity (FIFO, no negatives, no lost concurrent updates, no resurrected stock), expiry, the
+Runs 100 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
+inventory CRUD, stock integrity (FIFO, no negatives, no lost concurrent updates, no resurrected stock), moves between kits that are interrupted at every step, expiry, the
 monitoring job and alert de-duplication, the incident workflow, inspections and compliance, notifications, user/role
 management, the activity log, report exports and restock planning. The forecast itself has unit tests.
 
@@ -117,7 +118,7 @@ server/
   server.js              Startup: env validation → DB → migrations/indexes → listen → scheduler
   config/                env validation, roles, constants, idempotent data migrations
   models/                Mongoose schemas (FirstAidBox holds batches; StockTransaction & AuditLog are append-only)
-  services/              stockService (the only code that changes kit quantities), complianceService,
+  services/              stockService (the only code that changes kit quantities), transferService, complianceService,
                          expiryService, inventoryService, monitoringService (alerts + scheduler), reportService
   controllers/ routes/   HTTP layer; validation with express-validator
   tests/                 node:test + supertest + mongodb-memory-server
@@ -131,6 +132,17 @@ client/src/
 **Data integrity:** a kit item's quantity is always the sum of its batches; kits use optimistic concurrency so simultaneous
 updates are retried rather than lost; company-wide inventory totals are computed from kits, so the catalog and kits can't
 drift apart; incident stock deduction is claimed atomically so it happens exactly once.
+
+**Moving stock between kits** changes two documents, and the server can stop in between. This app also runs on a single MongoDB
+without transactions, so each step is one atomic save that leaves a note to continue from:
+
+1. The source kit gives up the units and writes them down as on their way.
+2. The other kit adds them and remembers the transfer's id, so a second attempt does nothing.
+3. The note in the source is deleted.
+
+If the other kit was retired in the meantime, it records a "no" and the units go back. Whichever answer is written first counts.
+Every 15 minutes the server finishes what was left open. The ledger entry is written right after each save, not together with it:
+a crash exactly there leaves correct quantities but a missing line in the history.
 
 **Scheduling:** `monitoringService` checks every 15 minutes whether a run is due (`MONITOR_INTERVAL_HOURS`, default 24 if
 unset). The run is claimed atomically in the database, so with several server instances only one executes it.
