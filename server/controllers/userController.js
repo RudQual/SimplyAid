@@ -151,8 +151,8 @@ exports.updateUser = async (req, res) => {
 
   const before = user.toObject();
   const data = pick(req.body, PROFILE_FIELDS);
-  if (req.user.role === 'manager' && !isSelf(req, user._id)) {
-    // Managers can't move employees out of their department
+  if (req.user.role === 'manager') {
+    // A manager's department decides what they can see, so they can't change anyone's, including their own
     delete data.department;
   }
   if (data.department !== undefined) data.department = await validateDepartment(req, data.department);

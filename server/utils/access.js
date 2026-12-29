@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const { ApiError, departmentIdOf } = require('./http');
 const { COMPANY_WIDE } = require('../config/roles');
 
@@ -19,10 +20,17 @@ const assertCanManageKit = (req, box) => {
   throw ApiError.forbidden();
 };
 
-/** Managers only see/act on records in their own department (when they have one). */
+// An id that no department has, so searching for it finds nothing.
+const NO_DEPARTMENT = new mongoose.Types.ObjectId('000000000000000000000000');
+
+/**
+ * The department a manager is limited to, or null for roles without that limit.
+ * Callers read null as "everything", so a manager who has no department yet
+ * gets an id that matches nothing.
+ */
 const departmentScope = (req) => {
-  if (req.user.role === 'manager' && departmentIdOf(req)) return departmentIdOf(req);
-  return null;
+  if (req.user.role !== 'manager') return null;
+  return departmentIdOf(req) || NO_DEPARTMENT;
 };
 
 module.exports = { isCompanyWide, isAdmin, assertCanManageKit, departmentScope };

@@ -30,6 +30,7 @@ const upload = multer({ storage, fileFilter, limits: { fileSize: 5 * 1024 * 1024
 
 const { companyIdOf, departmentIdOf, isValidId, escapeRegex, ApiError } = require('../utils/http');
 const { audit } = require('../utils/notificationService');
+const { departmentScope } = require('../utils/access');
 
 /** Load a user of the requester's company by Mongo id. */
 // Always returns a chainable query; malformed ids simply match nothing (→ 404).
@@ -270,8 +271,9 @@ exports.getScanHistory = async (req, res, next) => {
       if (!isValidId(String(employee))) return res.status(400).json({ success: false, message: 'Invalid employee' });
       filter.employee = employee;
     }
-    if (req.user.role === 'manager' && departmentIdOf(req)) {
-      filter.employee = { $in: await User.find({ company: companyId, department: departmentIdOf(req) }).distinct('_id') };
+    const scope = departmentScope(req);
+    if (scope) {
+      filter.employee = { $in: await User.find({ company: companyId, department: scope }).distinct('_id') };
       if (employee) filter.employee.$in = filter.employee.$in.filter((id) => String(id) === String(employee));
     }
     if (actionType) filter.actionType = actionType;

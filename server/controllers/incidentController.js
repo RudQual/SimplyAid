@@ -42,7 +42,8 @@ const loadIncident = async (req, id, { forManager = false } = {}) => {
   if (!isValidId(id)) throw ApiError.notFound('Incident not found');
   const incident = await Incident.findOne({ _id: id, ...visibilityFilter(req) });
   if (!incident) throw ApiError.notFound('Incident not found');
-  if (forManager && req.user.role === 'manager' && departmentIdOf(req) && String(incident.department) !== String(departmentIdOf(req))) {
+  const scope = departmentScope(req);
+  if (forManager && scope && String(incident.department) !== String(scope)) {
     throw ApiError.forbidden('Managers can only act on incidents in their own department');
   }
   return incident;
