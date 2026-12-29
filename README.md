@@ -94,7 +94,7 @@ Set `ENABLE_DEMO_LOGIN=true` to show the one-click demo panel on the sign-in pag
 npm test
 ```
 
-Runs 67 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
+Runs 80 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
 inventory CRUD, stock integrity (FIFO, no negatives, no lost concurrent updates, no resurrected stock), expiry, the
 monitoring job and alert de-duplication, the incident workflow, inspections and compliance, notifications, user/role
 management, the activity log, report exports and restock planning. The forecast itself has unit tests.
