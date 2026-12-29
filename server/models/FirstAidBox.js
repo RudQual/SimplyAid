@@ -76,6 +76,11 @@ const firstAidBoxSchema = new mongoose.Schema({
   outgoing: [outgoingSchema],
   incoming: [incomingSchema],
   unrecorded: [unrecordedSchema],
+  // The newest line of this kit's history: its number and its seal
+  chain: {
+    seq: { type: Number, default: 0 },
+    hash: { type: String, default: '' }
+  },
   inspectionLogs: [inspectionLogSchema],
   lastInspectionDate: { type: Date },
   nextInspectionDue: { type: Date },

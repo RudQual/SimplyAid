@@ -33,13 +33,19 @@ const lineFields = {
   // Units that were requested but not available (e.g. usage recorded after the fact)
   shortfall: { type: Number, default: 0, min: 0 },
   performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  performedByName: { type: String, trim: true }
+  performedByName: { type: String, trim: true },
+  // Position in the kit's history, and seals that show later changes. Lines from before this
+  // existed have none. See ledgerService.
+  seq: { type: Number, min: 1 },
+  previousHash: { type: String },
+  hash: { type: String }
 };
 
 const stockTransactionSchema = new mongoose.Schema(lineFields, { timestamps: { createdAt: true, updatedAt: false } });
 
 stockTransactionSchema.index({ company: 1, createdAt: -1 });
 stockTransactionSchema.index({ box: 1, createdAt: -1 });
+stockTransactionSchema.index({ box: 1, seq: 1 }, { unique: true, partialFilterExpression: { seq: { $type: 'number' } } });
 stockTransactionSchema.index({ item: 1, createdAt: -1 });
 stockTransactionSchema.index({ company: 1, type: 1, createdAt: -1 });
 

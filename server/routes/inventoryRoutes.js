@@ -57,6 +57,7 @@ router.route('/boxes/:id')
   .get(inv.getBox)
   .put(authorize(...MANAGE), validate(boxRules(false)), inv.updateBox)
   .delete(authorize('doctor'), inv.deleteBox);
+router.get('/boxes/:id/history-check', authorize(...MANAGE), inv.checkHistory);
 router.post('/boxes/:id/generate-qr', authorize(...MANAGE), qr.generateBoxQr);
 router.get('/boxes/:id/download-qr', qr.downloadBoxQr);
 

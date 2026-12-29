@@ -5,7 +5,7 @@ const User = require('../models/User');
 const ExpirySchedule = require('../models/ExpirySchedule');
 const { notifyKitOwners, createAlert, findRecipients, createAuditLog } = require('../utils/notificationService');
 const { classify } = require('./expiryService');
-const { publishWaiting } = require('./ledgerService');
+const { publishWaiting, check } = require('./ledgerService');
 const { DAY_MS } = require('../config/constants');
 
 /**
@@ -125,6 +125,22 @@ const isoWeek = (d) => {
   return `${date.getUTCFullYear()}-W${Math.ceil(((date - yearStart) / DAY_MS + 1) / 7)}`;
 };
 
+/** Tell the administrators if somebody changed a kit's stock history. */
+const alertHistory = async (box) => {
+  const { ok, problems } = await check(box._id);
+  if (ok) return 0;
+  const messages = problems.map((p) => p.message);
+  return createAlert({
+    company: idOf(box.company),
+    recipients: await findRecipients(idOf(box.company), { roles: ['admin'] }),
+    relatedModel: 'FirstAidBox', relatedId: box._id, link: `/kits/${box._id}`,
+    type: 'inventory_alert', severity: 'critical',
+    title: `Stock history of kit ${box.boxId} doesn't add up`,
+    message: `${messages.slice(0, 3).join('. ')}${messages.length > 3 ? ` and ${messages.length - 3} more` : ''}.`,
+    dedupeKey: `kit:history:${box._id}:${hash(messages)}`
+  });
+};
+
 /** Run all checks for one company. */
 const runCompanyChecks = async (companyId, now = new Date()) => {
   const boxes = await FirstAidBox.find({ company: companyId, isActive: true }).populate('items.item', 'name');
@@ -144,6 +160,7 @@ const runCompanyChecks = async (companyId, now = new Date()) => {
       if (previous !== box.status) statusUpdates += 1;
     }
     alerts += await evaluateBoxAlerts(box, now);
+    alerts += await alertHistory(box);
   }
 
   // Statutory compliance failures — re-alerted at most once per week while failing.

@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Department = require('../models/Department');
 const stock = require('../services/stockService');
 const { transfer } = require('../services/transferService');
+const ledger = require('../services/ledgerService');
 const { aggregateCatalog, inventorySummary } = require('../services/inventoryService');
 const { evaluateBox } = require('../services/complianceService');
 const { classify } = require('../services/expiryService');
@@ -39,6 +40,7 @@ const presentBox = (box, { detailed = false } = {}) => {
   delete obj.outgoing;
   delete obj.incoming;
   delete obj.unrecorded;
+  delete obj.chain;
   obj.compliance = { score: compliance.score, status: compliance.status, issues: compliance.issues };
   obj.items = obj.items.map((i) => {
     const qty = (i.stocks || []).reduce((s, b) => s + (b.quantity || 0), 0);
@@ -320,6 +322,12 @@ exports.getBox = async (req, res) => {
   const box = await findKit(req, req.params.id);
   await box.populate('inspectionLogs.inspectedBy', 'name');
   res.json({ success: true, data: presentBox(box, { detailed: true }) });
+};
+
+// @route GET /api/inventory/boxes/:id/history-check
+exports.checkHistory = async (req, res) => {
+  const box = await findKit(req, req.params.id, { populate: false, includeInactive: true });
+  res.json({ success: true, data: await ledger.check(box._id) });
 };
 
 // @route POST /api/inventory/boxes

@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import useAsync from '../hooks/useAsync';
 import {
-  getBox, getStockTransactions, getInspections, removeExpiredStock, removeBoxItem, retireBox, generateBoxQr, downloadBoxQr
+  getBox, getStockTransactions, checkStockHistory, getInspections, removeExpiredStock, removeBoxItem, retireBox, generateBoxQr, downloadBoxQr
 } from '../services/api';
 import {
   PageHeader, Card, StatusBadge, ProgressBar, ScoreRing, Tabs, EmptyState, ErrorState, PageLoader, Pagination, Modal, Spinner, useConfirm
@@ -148,6 +148,35 @@ const ContentsTab = ({ kit, canManage, onChanged }) => {
   );
 };
 
+/** Asks the server whether the history is complete and unchanged, and shows the answer. */
+const HistoryCheck = ({ kitId }) => {
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try { setResult((await checkStockHistory(kitId)).data.data); } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+  };
+  const lines = (n) => `${n} line${n === 1 ? '' : 's'}`;
+  return (
+    <>
+      <div className="card-header">
+        <div><h3 className="card-title">Stock history</h3><p className="card-subtitle">Every line is sealed, so later changes can be found.</p></div>
+        <button className="btn btn-secondary btn-sm" onClick={run} disabled={busy}>{busy ? <Spinner size="sm" /> : <ShieldCheck size={15} />} Check history</button>
+      </div>
+      {result && (
+        <div className={`alert ${result.ok ? 'alert-success' : 'alert-danger'}`} style={{ margin: '0 20px 16px' }} role="status">
+          {result.ok ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+          <div>
+            {!result.ok && <><strong>This history doesn’t add up.</strong><ul style={{ margin: '4px 0 0 18px' }}>{result.problems.map((p) => <li key={p.message}>{p.message}</li>)}</ul></>}
+            {result.ok && (result.lines ? `Complete and unchanged: ${lines(result.lines)} since ${formatDate(result.since)}.` : 'There are no sealed lines yet.')}
+            {result.older > 0 && <div className="small">{lines(result.older)} from before sealing began can’t be checked.</div>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
 const HistoryTab = ({ kitId }) => {
   const [page, setPage] = useState(1);
   const tx = useAsync(() => getStockTransactions({ box: kitId, page, limit: 15 }), [kitId, page]);
@@ -156,6 +185,7 @@ const HistoryTab = ({ kitId }) => {
   const rows = tx.data.data;
   return (
     <div className="card card-flush">
+      <HistoryCheck kitId={kitId} />
       {rows.length === 0 ? <EmptyState title="No stock movements yet" /> : (
         <div className="table-container">
           <table className="data-table">
@@ -163,7 +193,7 @@ const HistoryTab = ({ kitId }) => {
             <tbody>
               {rows.map((t) => (
                 <tr key={t._id}>
-                  <td className="nowrap">{formatDateTime(t.createdAt)}</td>
+                  <td className="nowrap">{formatDateTime(t.createdAt)}{t.seq && <div className="cell-sub">Line {t.seq}</div>}</td>
                   <td className="cell-primary">{t.itemName}</td>
                   <td><StatusBadge value={t.type} /></td>
                   <td className={`num strong ${t.quantityChange > 0 ? 'text-green' : t.quantityChange < 0 ? 'text-red' : ''}`}>{t.quantityChange > 0 ? '+' : ''}{t.quantityChange}</td>

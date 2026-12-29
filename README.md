@@ -9,7 +9,7 @@ inspections, incidents and Factories Act, 1948 compliance (Sections 45 & 88) in 
 |---|---|
 | **First aid kits** | Create, edit, retire kits; contents list generated from the statutory Class A/B/C quantities; person in charge; QR labels; per-kit compliance score. |
 | **Inventory** | Catalog of supplies (CRUD, archive) with stock aggregated live across all kits — search, filters, sorting, pagination, CSV export. |
-| **Stock management** | Restock (new batch), use/dispense (earliest expiry first, never hands out expired units), corrections with a mandatory reason, remove expired batches, move units to another kit, required quantity (low-stock threshold) per kit item. Quantities can never go negative. Every movement is written to an append-only ledger. |
+| **Stock management** | Restock (new batch), use/dispense (earliest expiry first, never hands out expired units), corrections with a mandatory reason, remove expired batches, move units to another kit, required quantity (low-stock threshold) per kit item. Quantities can never go negative. Every movement is written to an append-only ledger, and **Check history** shows if a line was changed, removed or added behind the app's back. |
 | **Expiry tracking** | Every batch classified as expired / ≤ 7 days / ≤ 30 days / ≤ 90 days / healthy, with a 6-month outlook. Checked automatically on a schedule. |
 | **Restock planning** | Suggests what to order, for which kit and how urgently, from past use and expiry dates, and which kits have some to spare. Forecast methods are tested on the company's own history (see below). |
 | **Inspections** | Checklist pre-filled from recorded stock, deficiencies (resolvable later), suggested result, compliance snapshot stored with every inspection, next due date scheduled automatically. |
@@ -95,7 +95,7 @@ Set `ENABLE_DEMO_LOGIN=true` to show the one-click demo panel on the sign-in pag
 npm test
 ```
 
-Runs 108 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
+Runs 118 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
 inventory CRUD, stock integrity (FIFO, no negatives, no lost concurrent updates, no resurrected stock), moves between kits that are interrupted at every step, expiry, the
 monitoring job and alert de-duplication, the incident workflow, inspections and compliance, notifications, user/role
 management, the activity log, report exports and restock planning. The forecast itself has unit tests.
@@ -146,6 +146,11 @@ Every 15 minutes the server finishes what was left open.
 **Stock history:** a stock change and its history line live in two collections. The line is first saved inside the kit, together with
 the new quantities, and then copied to the ledger under an id it already has. If the server stops in between, the copy is made later, and
 repeating it can't add a line twice (`ledgerService`).
+
+Each kit's lines are numbered and sealed: a line's SHA-256 hash covers its content and the hash of the line before, and the kit keeps the
+newest one. So a change made directly in the database breaks the chain, and the check names the line. It also compares every balance with
+the next line and with the stock in the kit. The daily run does the same and alerts administrators. Two limits: lines from before this
+existed have no seal, and somebody with full write access to the database could calculate all later seals again.
 
 **Scheduling:** `monitoringService` checks every 15 minutes whether a run is due (`MONITOR_INTERVAL_HOURS`, default 24 if
 unset). The run is claimed atomically in the database, so with several server instances only one executes it.

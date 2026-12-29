@@ -101,6 +101,7 @@ export const updateInventoryItem = (id, data) => API.put(`/inventory/items/${id}
 export const deleteInventoryItem = (id) => API.delete(`/inventory/items/${id}`);
 export const getInventorySummary = () => API.get('/inventory/summary');
 export const getStockTransactions = (params) => API.get('/inventory/transactions', { params });
+export const checkStockHistory = (id) => API.get(`/inventory/boxes/${id}/history-check`);
 export const getMedicationOptions = () => API.get('/inventory/medication-options');
 
 // Kits (first aid boxes)
