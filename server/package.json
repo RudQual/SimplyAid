@@ -8,7 +8,7 @@
     "dev": "nodemon server.js",
     "seed": "node seeds/seedData.js",
     "seed:scanners": "node seeds/seedScanners.js",
-    "test": "node --test --test-concurrency=1 tests/forecast.test.js tests/restock.test.js tests/transfer.test.js tests/access.test.js tests/api.test.js",
+    "test": "node --test --test-concurrency=3 \"tests/*.test.js\"",
     "dev:mongo": "node scripts/devMongo.js"
   },
   "keywords": [

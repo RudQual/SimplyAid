@@ -1,9 +1,9 @@
 const mongoose = require('mongoose');
 const FirstAidBox = require('../models/FirstAidBox');
 const InventoryItem = require('../models/InventoryItem');
-const StockTransaction = require('../models/StockTransaction');
 const Incident = require('../models/Incident');
 const { ApiError } = require('../utils/http');
+const { writeDown, publish } = require('./ledgerService');
 
 /**
  * Stock service — the ONLY place that changes quantities inside first aid kits.
@@ -13,7 +13,7 @@ const { ApiError } = require('../utils/http');
  *  - each kit item's quantity is always the sum of its batches;
  *  - concurrent updates to the same kit are detected (optimistic concurrency on
  *    the kit document) and retried, so no update is lost;
- *  - every movement is recorded in the StockTransaction ledger.
+ *  - every movement is saved together with its line for the StockTransaction ledger.
  */
 
 const MAX_RETRIES = 10;
@@ -59,8 +59,8 @@ const dispenseOrder = (stocks, now = new Date()) => [...stocks].sort((a, b) => {
 
 /**
  * Load a kit, apply `apply(box)` (which mutates it and returns transaction
- * specs), save with optimistic concurrency, retry on conflicts, then record the
- * transactions and evaluate alerts.
+ * specs), save both with optimistic concurrency, retry on conflicts, then copy
+ * the transactions to the ledger and evaluate alerts.
  */
 const mutateBox = async ({ companyId, boxId, user, reference, apply, guard, allowInactive = false }) => {
   if (!mongoose.Types.ObjectId.isValid(String(boxId))) throw ApiError.notFound('First aid kit not found');
@@ -75,6 +75,7 @@ const mutateBox = async ({ companyId, boxId, user, reference, apply, guard, allo
     box.migrateLegacyStock();
 
     const specs = (await apply(box)) || [];
+    writeDown(box, specs, { user, reference });
     try {
       await box.save();
     } catch (err) {
@@ -82,16 +83,11 @@ const mutateBox = async ({ companyId, boxId, user, reference, apply, guard, allo
       throw err;
     }
 
-    if (specs.length) {
-      await StockTransaction.insertMany(specs.map((s) => ({
-        company: box.company,
-        box: box._id,
-        boxCode: box.boxId,
-        performedBy: user && user._id,
-        performedByName: user && user.name,
-        reference,
-        ...s
-      })));
+    // From here on the change is safe, so a problem with the ledger is no reason to report a failure.
+    try {
+      await publish(box);
+    } catch (err) {
+      console.error(`Stock history of kit ${box.boxId} will be completed later:`, err.message);
     }
 
     // Evaluate low-stock / out-of-stock / expiry alerts for the changed kit.

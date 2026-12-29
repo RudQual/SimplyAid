@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { lineFields } = require('./StockTransaction');
 const { DAY_MS, EXPIRY_SOON_DAYS, EXPIRY_WARNING_DAYS } = require('../config/constants');
 
 const nonNegativeInt = {
@@ -52,6 +53,9 @@ const incomingSchema = new mongoose.Schema({
   at: { type: Date, required: true }
 }, { _id: true }); // the id of the transfer
 
+// History lines that were saved with a stock change and aren't in the ledger yet. See ledgerService.
+const unrecordedSchema = new mongoose.Schema({ ...lineFields, createdAt: { type: Date, required: true } }, { _id: true });
+
 const inspectionLogSchema = new mongoose.Schema({
   inspectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   inspection: { type: mongoose.Schema.Types.ObjectId, ref: 'Inspection' },
@@ -71,6 +75,7 @@ const firstAidBoxSchema = new mongoose.Schema({
   items: [boxItemSchema],
   outgoing: [outgoingSchema],
   incoming: [incomingSchema],
+  unrecorded: [unrecordedSchema],
   inspectionLogs: [inspectionLogSchema],
   lastInspectionDate: { type: Date },
   nextInspectionDue: { type: Date },
@@ -191,5 +196,6 @@ firstAidBoxSchema.index({ company: 1, isActive: 1, department: 1 });
 firstAidBoxSchema.index({ company: 1, status: 1 });
 firstAidBoxSchema.index({ 'items.item': 1 });
 firstAidBoxSchema.index({ 'outgoing.startedAt': 1 }, { sparse: true });
+firstAidBoxSchema.index({ 'unrecorded.createdAt': 1 }, { sparse: true });
 
 module.exports = mongoose.model('FirstAidBox', firstAidBoxSchema);

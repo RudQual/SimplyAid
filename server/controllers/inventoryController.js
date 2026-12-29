@@ -38,6 +38,7 @@ const presentBox = (box, { detailed = false } = {}) => {
   const obj = box.toObject({ virtuals: false });
   delete obj.outgoing;
   delete obj.incoming;
+  delete obj.unrecorded;
   obj.compliance = { score: compliance.score, status: compliance.status, issues: compliance.issues };
   obj.items = obj.items.map((i) => {
     const qty = (i.stocks || []).reduce((s, b) => s + (b.quantity || 0), 0);

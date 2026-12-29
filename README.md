@@ -95,7 +95,7 @@ Set `ENABLE_DEMO_LOGIN=true` to show the one-click demo panel on the sign-in pag
 npm test
 ```
 
-Runs 100 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
+Runs 108 tests. The API tests use an isolated in-memory MongoDB and cover authentication, authorization and tenant isolation,
 inventory CRUD, stock integrity (FIFO, no negatives, no lost concurrent updates, no resurrected stock), moves between kits that are interrupted at every step, expiry, the
 monitoring job and alert de-duplication, the incident workflow, inspections and compliance, notifications, user/role
 management, the activity log, report exports and restock planning. The forecast itself has unit tests.
@@ -141,8 +141,11 @@ without transactions, so each step is one atomic save that leaves a note to cont
 3. The note in the source is deleted.
 
 If the other kit was retired in the meantime, it records a "no" and the units go back. Whichever answer is written first counts.
-Every 15 minutes the server finishes what was left open. The ledger entry is written right after each save, not together with it:
-a crash exactly there leaves correct quantities but a missing line in the history.
+Every 15 minutes the server finishes what was left open.
+
+**Stock history:** a stock change and its history line live in two collections. The line is first saved inside the kit, together with
+the new quantities, and then copied to the ledger under an id it already has. If the server stops in between, the copy is made later, and
+repeating it can't add a line twice (`ledgerService`).
 
 **Scheduling:** `monitoringService` checks every 15 minutes whether a run is due (`MONITOR_INTERVAL_HOURS`, default 24 if
 unset). The run is claimed atomically in the database, so with several server instances only one executes it.
