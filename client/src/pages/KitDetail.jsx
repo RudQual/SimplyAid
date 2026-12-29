@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Pencil, SearchCheck, QrCode, Trash2, Plus, Minus, PackagePlus, ChevronDown, ChevronRight, MoreHorizontal, CalendarX2,
-  MapPin, UserRound, Building2, CalendarClock, ShieldCheck, AlertTriangle, CheckCircle2, Download, RefreshCw, SlidersHorizontal, Target
+  MapPin, UserRound, Building2, CalendarClock, ShieldCheck, AlertTriangle, CheckCircle2, Download, RefreshCw, SlidersHorizontal, Target, ArrowRightLeft
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import useAsync from '../hooks/useAsync';
@@ -18,7 +18,7 @@ import { StockActionModal, AddItemModal } from '../components/kits/StockModals';
 import { formatDate, formatDateTime, daysLabel, labelize, errorMessage, saveBlob } from '../utils/format';
 import './Kits.css';
 
-const ItemMenu = ({ onAction, canManage, hasExpired }) => {
+const ItemMenu = ({ onAction, canManage, hasExpired, hasStock }) => {
   const [open, setOpen] = useState(false);
   if (!canManage) return null;
   return (
@@ -26,6 +26,7 @@ const ItemMenu = ({ onAction, canManage, hasExpired }) => {
       <button className="btn btn-ghost btn-xs btn-icon" onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }} aria-label="More actions"><MoreHorizontal size={16} /></button>
       {open && (
         <div className="dropdown-menu" style={{ minWidth: 200 }}>
+          {hasStock && <button className="dropdown-item" onClick={() => { setOpen(false); onAction('transfer'); }}><ArrowRightLeft size={15} /> Move to another kit</button>}
           <button className="dropdown-item" onClick={() => { setOpen(false); onAction('adjust'); }}><SlidersHorizontal size={15} /> Correct quantity</button>
           <button className="dropdown-item" onClick={() => { setOpen(false); onAction('require'); }}><Target size={15} /> Change required qty</button>
           {hasExpired && <button className="dropdown-item" onClick={() => { setOpen(false); onAction('remove-expired'); }}><CalendarX2 size={15} /> Remove expired batches</button>}
@@ -46,7 +47,7 @@ const ContentsTab = ({ kit, canManage, onChanged }) => {
   const toggle = (id) => setExpanded((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const handle = async (mode, item) => {
-    if (['restock', 'dispense', 'adjust', 'require'].includes(mode)) return setAction({ mode, item });
+    if (['restock', 'dispense', 'adjust', 'require', 'transfer'].includes(mode)) return setAction({ mode, item });
     try {
       if (mode === 'remove-expired') {
         const ok = await confirm({ title: `Remove expired ${item.item.name}?`, message: 'Expired batches are removed from the kit and recorded as written off.', confirmLabel: 'Remove expired', tone: 'danger' });
@@ -107,7 +108,7 @@ const ContentsTab = ({ kit, canManage, onChanged }) => {
                           <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
                             <button className="btn btn-secondary btn-xs" onClick={() => handle('restock', i)} title="Add stock"><PackagePlus size={14} /> Restock</button>
                             <button className="btn btn-ghost btn-xs" onClick={() => handle('dispense', i)} disabled={!i.currentQty} title="Record usage"><Minus size={14} /> Use</button>
-                            <ItemMenu canManage={canManage} hasExpired={hasExpired} onAction={(m) => handle(m, i)} />
+                            <ItemMenu canManage={canManage} hasExpired={hasExpired} hasStock={i.currentQty > 0} onAction={(m) => handle(m, i)} />
                           </div>
                         )}
                       </td>

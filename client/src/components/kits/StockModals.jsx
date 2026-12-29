@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { Modal, Field, Spinner } from '../ui';
 import {
-  restockBoxItem, dispenseBoxItem, adjustBoxItem, updateBoxItem, addBoxItem, getInventoryItems
+  restockBoxItem, dispenseBoxItem, adjustBoxItem, updateBoxItem, addBoxItem, getInventoryItems, getBoxes, transferBoxItem
 } from '../../services/api';
 import { errorMessage, formatDate, labelize, toInputDate } from '../../utils/format';
 
@@ -10,10 +11,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * One modal for every per-item stock action.
- * mode: 'restock' | 'dispense' | 'adjust' | 'require'
+ * mode: 'restock' | 'dispense' | 'adjust' | 'require' | 'transfer'
  */
 export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => {
+  const { user } = useAuth();
   const [form, setForm] = useState({});
+  const [targets, setTargets] = useState(null); // kits to move to, null while loading
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const name = item?.item?.name || 'Item';
@@ -26,7 +29,24 @@ export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => 
     if (mode === 'dispense') setForm({ quantity: 1, reason: '' });
     if (mode === 'adjust') setForm({ stockId: item.stocks?.[0]?._id || '', quantity: item.stocks?.[0]?.quantity ?? 0, reason: '' });
     if (mode === 'require') setForm({ requiredQty: item.requiredQty ?? 0 });
+    if (mode === 'transfer') setForm({ to: '', quantity: 1, reason: '' });
   }, [open, mode, item]);
+
+  // Managers may only change kits in their own department, so they only get those to choose from
+  const department = user?.role === 'manager' ? kit?.department?._id : undefined;
+  useEffect(() => {
+    if (!open || mode !== 'transfer') return undefined;
+    let current = true;
+    setTargets(null);
+    getBoxes({ department }).then((r) => {
+      if (!current) return;
+      setTargets(r.data.data.filter((b) => b._id !== kit._id).flatMap((b) => {
+        const slot = b.items.find((i) => i.item?._id === item.item._id);
+        return slot ? [{ _id: b._id, label: `${b.boxId}, ${b.location} (has ${slot.currentQty} of ${slot.requiredQty})` }] : [];
+      }));
+    }).catch((err) => { if (current) { setTargets([]); setError(errorMessage(err, 'Could not load the other kits')); } });
+    return () => { current = false; };
+  }, [open, mode, kit?._id, item?.item?._id, department]);
 
   if (!item) return null;
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setError(null); };
@@ -40,7 +60,8 @@ export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => 
         if (!Number.isInteger(qty) || qty < 1) return setError('Enter a whole number of at least 1');
         if (form.expiryDate && form.expiryDate < today()) return setError('That expiry date has already passed');
       }
-      if (mode === 'dispense') {
+      if (mode === 'transfer' && !form.to) return setError('Choose a kit');
+      if (mode === 'dispense' || mode === 'transfer') {
         if (!Number.isInteger(qty) || qty < 1) return setError('Enter a whole number of at least 1');
         if (qty > usable) return setError(`Only ${usable} usable ${unit} in this kit`);
       }
@@ -60,6 +81,7 @@ export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => 
       if (mode === 'restock') res = await restockBoxItem(id, itemId, { quantity: qty, batchNumber: form.batchNumber || undefined, expiryDate: form.expiryDate || undefined, supplier: form.supplier || undefined, manufacturingDate: form.manufacturingDate || undefined });
       if (mode === 'dispense') res = await dispenseBoxItem(id, itemId, { quantity: qty, reason: form.reason || undefined });
       if (mode === 'adjust') res = await adjustBoxItem(id, itemId, { stockId: form.stockId, quantity: qty, reason: form.reason.trim() });
+      if (mode === 'transfer') res = await transferBoxItem(id, itemId, { to: form.to, quantity: qty, reason: form.reason || undefined });
       if (mode === 'require') res = await updateBoxItem(id, itemId, { requiredQty: Number(form.requiredQty) });
       toast.success(res.data.message || 'Saved');
       onDone(res.data.data);
@@ -75,6 +97,7 @@ export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => 
   const titles = {
     restock: [`Restock ${name}`, `Add a new batch to ${kit.boxId}. Currently ${item.currentQty} of ${item.requiredQty} required.`],
     dispense: [`Use ${name}`, `Record units taken from ${kit.boxId}. The batch expiring soonest is used first; expired units are never handed out.`],
+    transfer: [`Move ${name}`, `From ${kit.boxId} to another kit. The batch expiring soonest is moved first; expired units are never moved.`],
     adjust: [`Correct stock of ${name}`, 'Use after a physical count when the recorded quantity is wrong. Every correction is logged.'],
     require: [`Required quantity for ${name}`, 'The minimum that must be in this kit. Falling below it raises a low-stock alert.']
   };
@@ -91,7 +114,7 @@ export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => 
         <>
           <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
           <button className={`btn ${mode === 'dispense' ? 'btn-teal' : 'btn-primary'}`} onClick={submit} disabled={busy}>
-            {busy ? <Spinner size="sm" light /> : { restock: 'Add stock', dispense: 'Record usage', adjust: 'Save correction', require: 'Save' }[mode]}
+            {busy ? <Spinner size="sm" light /> : { restock: 'Add stock', dispense: 'Record usage', transfer: 'Move', adjust: 'Save correction', require: 'Save' }[mode]}
           </button>
         </>
       )}
@@ -115,6 +138,19 @@ export const StockActionModal = ({ open, mode, kit, item, onClose, onDone }) => 
           <>
             <Field label={`Quantity (${unit})`} required hint={`${usable} usable ${unit} available`}><input type="number" min={1} max={usable} step={1} value={form.quantity ?? ''} onChange={set('quantity')} autoFocus /></Field>
             <Field label="Reason / note"><input value={form.reason || ''} onChange={set('reason')} placeholder="e.g. Minor cut, Line 3" maxLength={500} /></Field>
+          </>
+        )}
+        {mode === 'transfer' && (
+          <>
+            {targets?.length === 0 && !error && <div className="alert alert-info mb-16">No other kit holds this item. Add it to a kit first.</div>}
+            <Field label="Move to" required>
+              <select value={form.to || ''} onChange={set('to')} disabled={!targets?.length}>
+                <option value="">{targets ? 'Select a kit…' : 'Loading…'}</option>
+                {(targets || []).map((t) => <option key={t._id} value={t._id}>{t.label}</option>)}
+              </select>
+            </Field>
+            <Field label={`Quantity (${unit})`} required hint={`${usable} usable ${unit} available`}><input type="number" min={1} max={usable} step={1} value={form.quantity ?? ''} onChange={set('quantity')} /></Field>
+            <Field label="Reason / note"><input value={form.reason || ''} onChange={set('reason')} placeholder="e.g. Line 3 closed" maxLength={500} /></Field>
           </>
         )}
         {mode === 'adjust' && (

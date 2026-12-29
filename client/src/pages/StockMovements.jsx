@@ -7,7 +7,7 @@ import { PageHeader, SearchInput, StatusBadge, EmptyState, ErrorState, SkeletonR
 import { formatDateTime, labelize, errorMessage, saveBlob } from '../utils/format';
 
 const LIMIT = 25;
-const TYPES = ['restock', 'dispense', 'adjustment', 'expired_removal', 'item_added', 'item_removed', 'kit_retired'];
+const TYPES = ['restock', 'dispense', 'adjustment', 'expired_removal', 'item_added', 'item_removed', 'kit_retired', 'transfer_out', 'transfer_in'];
 
 const StockMovements = () => {
   const [params, setParams] = useSearchParams();

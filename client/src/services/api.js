@@ -116,6 +116,7 @@ export const updateBoxItem = (id, itemId, data) => API.put(`/inventory/boxes/${i
 export const removeBoxItem = (id, itemId, reason) => API.delete(`/inventory/boxes/${id}/items/${itemId}`, { data: { reason } });
 export const restockBoxItem = (id, itemId, data) => API.post(`/inventory/boxes/${id}/items/${itemId}/restock`, data);
 export const dispenseBoxItem = (id, itemId, data) => API.post(`/inventory/boxes/${id}/items/${itemId}/dispense`, data);
+export const transferBoxItem = (id, itemId, data) => API.post(`/inventory/boxes/${id}/items/${itemId}/transfer`, data);
 export const adjustBoxItem = (id, itemId, data) => API.post(`/inventory/boxes/${id}/items/${itemId}/adjust`, data);
 export const removeExpiredStock = (id, itemId) => API.post(itemId ? `/inventory/boxes/${id}/items/${itemId}/remove-expired` : `/inventory/boxes/${id}/remove-expired`, {});
 export const updateBoxItemStocks = (boxId, itemId, data) => API.put(`/inventory/boxes/${boxId}/items/${itemId}/stocks`, data);

@@ -34,6 +34,8 @@ const LABELS = {
   item_added: 'Item added',
   item_removed: 'Item removed',
   kit_retired: 'Kit retired',
+  transfer_out: 'Moved out',
+  transfer_in: 'Moved in',
   admin: 'Admin',
   doctor: 'Doctor',
   manager: 'Manager',
@@ -52,7 +54,7 @@ const TONES = {
   amber: ['needs_replenishment', 'at_risk', 'low_stock', 'soon', 'warning', 'expiring', 'moderate', 'under_investigation', 'overdue_inspection', 'adjustment', 'pending_confirmation', 'under_observation', 'yellow', 'on_leave'],
   red: ['items_expired', 'non_compliant', 'out_of_stock', 'expired', 'critical', 'serious', 'fatal', 'failed', 'expired_removal', 'hospitalized', 'red', 'suspended', 'resigned', 'item_removed', 'kit_retired'],
   blue: ['reported', 'info', 'dispense', 'doctor', 'referred_to_doctor'],
-  teal: ['manager'],
+  teal: ['manager', 'transfer_in', 'transfer_out'],
   purple: ['admin'],
   gray: ['closed', 'none', 'not_stocked', 'inactive', 'employee', 'sent_home', 'low']
 };
