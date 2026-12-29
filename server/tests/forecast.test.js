@@ -128,6 +128,67 @@ describe('Order suggestions', () => {
   });
 });
 
+describe('Moving before buying', () => {
+  const times = { leadDays: 7, coverDays: 30 };
+  const kit = (required, rate, ...stock) => ({ required, rate, batches: stock.map(([quantity, expiresIn = Infinity]) => ({ quantity, expiresIn })) });
+  const plan = (receiver, ...givers) => {
+    const need = { ...receiver, quantity: f.suggestOrder({ ...receiver, ...times }).quantity };
+    const { moves, buy } = f.planMoves({ need, givers, ...times });
+    return { need: need.quantity, moves: moves.map((m) => [givers.indexOf(m.giver), m.quantity]), buy };
+  };
+
+  test('takes the units that expire first and leaves expired ones', () => {
+    const { taken, left } = f.takeUnits([{ quantity: 5, expiresIn: 90 }, { quantity: 2, expiresIn: 10 }, { quantity: 4, expiresIn: -1 }], 3);
+    assert.deepEqual(taken, [{ quantity: 2, expiresIn: 10 }, { quantity: 1, expiresIn: 90 }]);
+    assert.deepEqual(left, [{ quantity: 4, expiresIn: -1 }, { quantity: 4, expiresIn: 90 }]);
+  });
+
+  test('a kit only gives what it can do without', () => {
+    assert.equal(f.spareUnits({ ...kit(4, 0, [10]), ...times }), 6);
+    assert.equal(f.spareUnits({ ...kit(4, 0, [4]), ...times }), 0);
+    assert.equal(f.spareUnits({ ...kit(4, 0, [2]), ...times }), 0);
+    const used = f.spareUnits({ ...kit(4, 0.2, [30]), ...times });
+    assert.ok(used < 26 - 0.2 * 37 && used > 0, String(used));
+    // units that expire before the end don't count as something to keep
+    assert.equal(f.spareUnits({ ...kit(4, 0, [4], [3, 20]), ...times }), 3);
+  });
+
+  test('the spare amount is the largest possible one', () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const giver = kit(seed % 5, (seed % 7) / 20, [seed % 13, 15 + seed], [(seed * 7) % 19, 200]);
+      const all = f.spareUnits({ ...giver, ...times });
+      const stillFine = (units) => {
+        const after = f.projectStock({ ...giver, batches: f.takeUnits(giver.batches, units).left, days: 37 });
+        return after.belowMinimumIn === null && after.levels[37] >= giver.required + f.safetyStock(giver.rate, 37) - 1e-6;
+      };
+      if (all) assert.ok(stillFine(all), `seed ${seed}`);
+      const total = giver.batches.reduce((s, b) => s + b.quantity, 0);
+      for (let more = all + 1; more <= total; more += 1) assert.ok(!stillFine(more), `seed ${seed}: ${more} would be fine too`);
+    }
+  });
+
+  test('moves first and buys the rest', () => {
+    assert.deepEqual(plan(kit(6, 0, [1]), kit(4, 0, [7])), { need: 5, moves: [[0, 3]], buy: 2 });
+    assert.deepEqual(plan(kit(6, 0, [1]), kit(4, 0, [30])), { need: 5, moves: [[0, 5]], buy: 0 });
+    assert.deepEqual(plan(kit(6, 0, [1])), { need: 5, moves: [], buy: 5 });
+  });
+
+  test('collects from two kits at most, the fullest first', () => {
+    assert.deepEqual(plan(kit(9, 0), kit(1, 0, [2]), kit(1, 0, [4]), kit(1, 0, [3])), { need: 9, moves: [[1, 3], [2, 2]], buy: 4 });
+  });
+
+  test('does not carry units around that expire too soon to help', () => {
+    assert.deepEqual(plan(kit(6, 0, [1]), kit(4, 0, [4], [3, 5])), { need: 5, moves: [], buy: 5 });
+  });
+
+  test('nothing is promised twice', () => {
+    const giver = kit(4, 0, [7]);
+    assert.equal(plan(kit(6, 0, [4]), giver).moves[0][1], 2);
+    assert.equal(plan(kit(6, 0, [4]), giver).moves[0][1], 1);
+    assert.deepEqual(plan(kit(6, 0, [4]), giver).moves, []);
+  });
+});
+
 test('demo usage history adds up to the stock in the kit', () => {
   let state = 7;
   const rand = () => { state = (state * 1664525 + 1013904223) % 4294967296; return state / 4294967296; };

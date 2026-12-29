@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlarmClock, CalendarClock, CheckCircle2, Download, Info, Siren } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { AlarmClock, ArrowRightLeft, CalendarClock, CheckCircle2, Download, Info, Siren } from 'lucide-react';
 import useAsync from '../hooks/useAsync';
-import { getDepartments, getRestockPlan } from '../services/api';
+import { getDepartments, getRestockPlan, transferBoxItem } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { EmptyState, ErrorState, PageHeader, SearchInput, SkeletonRows, StatCard, StatusBadge, Tabs } from '../components/ui';
-import { formatNumber, labelize, saveBlob } from '../utils/format';
+import { EmptyState, ErrorState, PageHeader, SearchInput, SkeletonRows, StatCard, StatusBadge, Tabs, useConfirm } from '../components/ui';
+import { errorMessage, formatNumber, labelize, saveBlob } from '../utils/format';
 
 const LEAD_DAYS = [3, 7, 14, 30];
 const COVER_DAYS = [30, 60, 90];
@@ -20,7 +21,9 @@ const METHOD_LABELS = {
   croston: 'Croston (for rarely used items)'
 };
 
-const UrgencyBadge = ({ value }) => <StatusBadge value={URGENCY[value].tone} label={URGENCY[value].label} />;
+// Nothing to buy when other kits can give enough
+const urgencyLabel = (value, buy) => (buy ? URGENCY[value].label : URGENCY[value].label.replace('Order', 'Move'));
+const UrgencyBadge = ({ value, buy }) => <StatusBadge value={URGENCY[value].tone} label={urgencyLabel(value, buy)} />;
 
 const whenLabel = (days) => {
   if (days === 0) return 'Already below the minimum';
@@ -78,6 +81,8 @@ const Restock = () => {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
+  const confirm = useConfirm();
+  const [moving, setMoving] = useState(false);
   const view = params.get('view') === 'items' ? 'items' : 'kits';
   const filters = {
     leadDays: Number(params.get('leadDays')) || 7,
@@ -102,9 +107,27 @@ const Restock = () => {
   const purchases = (plan?.purchaseList || []).filter((p) => matches(p.item.name));
   const rows = view === 'kits' ? orders : purchases;
 
+  const move = async (s, { from, quantity }) => {
+    const ok = await confirm({
+      title: `Move ${quantity} ${s.item.name}?`,
+      message: `From ${from.boxId} (${from.location}) to ${s.kit.boxId} (${s.kit.location}). Confirm when you carry them over: both kits change right away.`,
+      confirmLabel: 'Move'
+    });
+    if (!ok) return;
+    setMoving(true);
+    try {
+      const res = await transferBoxItem(from._id, s.item._id, { to: s.kit._id, quantity, reason: 'Restock plan' });
+      toast.success(res.data.message);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not move the units'));
+    }
+    setMoving(false);
+    reload();
+  };
+
   const exportCsv = () => (view === 'kits'
-    ? saveCsv('restock-by-kit', ['Kit', 'Location', 'Item', 'Order', 'Unit', 'Usable now', 'Required', 'Urgency'],
-      orders.map((s) => [s.kit.boxId, s.kit.location, s.item.name, s.quantity, s.item.unit, s.usable, s.required, URGENCY[s.urgency].label]))
+    ? saveCsv('restock-by-kit', ['Kit', 'Location', 'Item', 'Missing', 'Move from other kits', 'Buy', 'Unit', 'Usable now', 'Required', 'Urgency'],
+      orders.map((s) => [s.kit.boxId, s.kit.location, s.item.name, s.quantity, s.moves.map((m) => `${m.quantity} from ${m.from.boxId}`).join(', '), s.buy, s.item.unit, s.usable, s.required, urgencyLabel(s.urgency, s.buy)]))
     : saveCsv('purchase-list', ['Item', 'Order', 'Unit', 'Kits', 'Urgency'],
       purchases.map((p) => [p.item.name, p.quantity, p.item.unit, p.kits, URGENCY[p.urgency].label])));
 
@@ -148,17 +171,25 @@ const Restock = () => {
         {rows.length > 0 && view === 'kits' && (
           <div className="table-container">
             <table className="data-table">
-              <thead><tr><th>Item</th><th>Kit</th><th className="num">Order</th><th className="num">Usable / required</th><th className="num hide-sm">Used per month</th><th>Why</th></tr></thead>
+              <thead><tr><th>Item</th><th>Kit</th><th className="num">Buy</th><th>Move from</th><th className="num">Usable / required</th><th className="num hide-sm">Used per month</th><th>Why</th></tr></thead>
               <tbody>
                 {orders.map((s) => (
                   <tr key={`${s.kit._id}-${s.item._id}`}>
                     <td><div className="cell-primary">{s.item.name}</div><div className="cell-sub">{labelize(s.item.category)}</div></td>
                     <td><Link to={`/kits/${s.kit._id}`} className="strong">{s.kit.boxId}</Link><div className="cell-sub">{s.kit.location}</div></td>
-                    <td className="num"><strong>{formatNumber(s.quantity)}</strong><div className="cell-sub">{s.item.unit}</div></td>
+                    <td className="num"><strong>{formatNumber(s.buy)}</strong><div className="cell-sub">{s.moves.length ? `of ${formatNumber(s.quantity)} ${s.item.unit}` : s.item.unit}</div></td>
+                    <td>
+                      {s.moves.map((m) => (
+                        <button key={m.from._id} className="btn btn-secondary btn-xs" onClick={() => move(s, m)} disabled={moving} title={m.from.location}>
+                          <ArrowRightLeft size={14} /> {m.quantity} from {m.from.boxId}
+                        </button>
+                      ))}
+                      {!s.moves.length && <span className="faint">—</span>}
+                    </td>
                     <td className="num">{s.usable} / {s.required}</td>
                     <td className="num hide-sm">{s.usedPerMonth}</td>
                     <td>
-                      <UrgencyBadge value={s.urgency} />
+                      <UrgencyBadge value={s.urgency} buy={s.buy} />
                       <div className="cell-sub">{whenLabel(s.belowMinimumIn)}{s.expiringUnused > 0 && ` · ${s.expiringUnused} will expire unused`}</div>
                     </td>
                   </tr>
@@ -177,7 +208,7 @@ const Restock = () => {
                     <td><div className="cell-primary">{p.item.name}</div><div className="cell-sub">{labelize(p.item.category)}</div></td>
                     <td className="num"><strong>{formatNumber(p.quantity)}</strong> {p.item.unit}</td>
                     <td className="num">{p.kits}</td>
-                    <td><UrgencyBadge value={p.urgency} /></td>
+                    <td><UrgencyBadge value={p.urgency} buy={p.quantity} /></td>
                   </tr>
                 ))}
               </tbody>

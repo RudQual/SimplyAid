@@ -143,7 +143,70 @@ const suggestOrder = ({ batches, rate, required, leadDays, coverDays, shelfLifeD
   return { quantity, urgency, belowMinimumIn: plan.belowMinimumIn, expiringUnused: Math.round(plan.wasted) };
 };
 
+/** Take units out the way a transfer does: earliest expiry first, nothing expired. */
+const takeUnits = (batches, units) => {
+  let missing = units;
+  const taken = [];
+  const left = [...batches].sort((a, b) => a.expiresIn - b.expiresIn).map((b) => {
+    const take = b.expiresIn > 0 ? Math.min(missing, b.quantity) : 0;
+    missing -= take;
+    if (take) taken.push({ ...b, quantity: take });
+    return { ...b, quantity: b.quantity - take };
+  });
+  return { taken, left: left.filter((b) => b.quantity > 0) };
+};
+
+/**
+ * How many units a kit can give away and still have everything it needs until a later order
+ * would arrive and run out. Giving more never helps, so the limit can be found by halving.
+ */
+const spareUnits = ({ batches, rate, required, leadDays, coverDays }) => {
+  const days = leadDays + coverDays;
+  const fine = (units) => {
+    const plan = projectStock({ batches: takeUnits(batches, units).left, rate, required, days });
+    return plan.belowMinimumIn === null && plan.levels[days] >= required + safetyStock(rate, days) - 1e-6;
+  };
+  if (!fine(0)) return 0;
+  let low = 0;
+  let high = sum(batches.filter((b) => b.expiresIn > 0).map((b) => b.quantity));
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fine(middle)) low = middle; else high = middle - 1;
+  }
+  return low;
+};
+
+const MAX_GIVERS = 2; // nobody wants to collect one bandage each from five kits
+
+/**
+ * Before buying: which kits can give what is missing? `givers`: [{ batches, rate, required, ... }].
+ * A move only counts if it makes the order smaller, so units that would expire too soon to be of
+ * use are not carried around. Changes the givers' batches, so nothing is promised twice.
+ */
+const planMoves = ({ need, givers, leadDays, coverDays }) => {
+  const settings = { ...need, leadDays, coverDays };
+  let { batches } = need;
+  let buy = need.quantity;
+  const moves = [];
+  const offers = givers.map((giver) => ({ giver, spare: spareUnits({ ...giver, leadDays, coverDays }) }))
+    .filter((o) => o.spare > 0).sort((a, b) => b.spare - a.spare);
+  for (const { giver, spare } of offers) {
+    if (!buy || moves.length === MAX_GIVERS) break;
+    const units = Math.min(spare, buy);
+    const { taken, left } = takeUnits(giver.batches, units);
+    const order = suggestOrder({ ...settings, batches: [...batches, ...taken] });
+    const still = order ? order.quantity : 0;
+    if (still < buy) {
+      moves.push({ giver, quantity: units });
+      batches = [...batches, ...taken];
+      giver.batches = left;
+      buy = still;
+    }
+  }
+  return { moves, buy };
+};
+
 module.exports = {
   METHODS, MIN_HISTORY, HORIZON, movingAverage, exponentialSmoothing, croston, backtest, pickBest, chooseMethod,
-  splitRate, projectStock, safetyStock, suggestOrder
+  splitRate, projectStock, safetyStock, suggestOrder, takeUnits, spareUnits, planMoves
 };

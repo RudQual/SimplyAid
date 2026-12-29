@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const FirstAidBox = require('../models/FirstAidBox');
 const StockTransaction = require('../models/StockTransaction');
 const { DAY_MS } = require('../config/constants');
-const { METHODS, MIN_HISTORY, chooseMethod, splitRate, suggestOrder } = require('../utils/forecast');
+const { METHODS, MIN_HISTORY, chooseMethod, splitRate, suggestOrder, planMoves } = require('../utils/forecast');
 
 const MAX_HISTORY_DAYS = 180;
 const URGENCY = ['now', 'soon', 'plan'];
@@ -55,6 +55,7 @@ const restockPlan = async (companyId, { departmentId, leadDays = 7, coverDays = 
   const method = chooseMethod([...items.values()].map((e) => e.series).filter((s) => s.some(Boolean)));
 
   const suggestions = [];
+  const givers = new Map(); // item -> kits that need nothing, so may have some to spare
   items.forEach(({ item, series, slots }) => {
     // Without enough history we only fill kits up to the required quantity
     const itemRate = enoughHistory ? METHODS[method.name](series) : 0;
@@ -65,15 +66,21 @@ const restockPlan = async (companyId, { departmentId, leadDays = 7, coverDays = 
         quantity: s.quantity || 0,
         expiresIn: s.expiryDate ? (new Date(s.expiryDate) - now) / DAY_MS : Infinity
       }));
-      const order = suggestOrder({
-        batches, rate: rates[i], required: slot.requiredQty || 0, leadDays, coverDays,
+      const kit = { _id: box._id, boxId: box.boxId, location: box.location, department: box.department && box.department.name };
+      const need = {
+        batches, rate: rates[i], required: slot.requiredQty || 0,
         shelfLifeDays: item.requiresExpiryTracking && item.defaultShelfLifeDays ? item.defaultShelfLifeDays : Infinity
-      });
-      if (!order) return;
+      };
+      const order = suggestOrder({ ...need, leadDays, coverDays });
+      if (!order) {
+        givers.set(String(item._id), [...(givers.get(String(item._id)) || []), { ...need, kit }]);
+        return;
+      }
       suggestions.push({
         ...order,
+        need: { ...need, quantity: order.quantity },
         item: { _id: item._id, name: item.name, category: item.category, unit: item.unit, isMandatory: item.isMandatory },
-        kit: { _id: box._id, boxId: box.boxId, location: box.location, department: box.department && box.department.name },
+        kit,
         usable: batches.filter((b) => b.expiresIn > 0).reduce((s, b) => s + b.quantity, 0),
         required: slot.requiredQty || 0,
         usedPerMonth: Math.round(rates[i] * 30 * 10) / 10
@@ -84,11 +91,19 @@ const restockPlan = async (companyId, { departmentId, leadDays = 7, coverDays = 
     || Number(b.item.isMandatory) - Number(a.item.isMandatory)
     || a.belowMinimumIn - b.belowMinimumIn || a.item.name.localeCompare(b.item.name));
 
-  const purchase = new Map();
+  // Most urgent first, so they get what other kits can spare. `buy` is what is left to order.
   suggestions.forEach((s) => {
+    const { moves, buy } = planMoves({ need: s.need, givers: givers.get(String(s.item._id)) || [], leadDays, coverDays });
+    s.moves = moves.map(({ giver, quantity }) => ({ from: giver.kit, quantity }));
+    s.buy = buy;
+    delete s.need;
+  });
+
+  const purchase = new Map();
+  suggestions.filter((s) => s.buy > 0).forEach((s) => {
     const key = String(s.item._id);
     const row = purchase.get(key) || { item: s.item, quantity: 0, kits: 0, urgency: 'plan' };
-    row.quantity += s.quantity;
+    row.quantity += s.buy;
     row.kits += 1;
     if (URGENCY.indexOf(s.urgency) < URGENCY.indexOf(row.urgency)) row.urgency = s.urgency;
     purchase.set(key, row);

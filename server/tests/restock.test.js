@@ -48,6 +48,17 @@ describe('Restock plan', () => {
     assert.equal(data.suggestions.length, 1);
     const [s] = data.suggestions;
     assert.deepEqual([s.kit.boxId, s.item.name, s.usable, s.required, s.quantity, s.urgency], ['A-1', 'Bandage ACME', 1, 4, 3, 'now']);
+    // P-1 holds 5 and needs 4, so it can give one
+    assert.deepEqual([s.moves.map((m) => [m.from.boxId, m.quantity]), s.buy, data.purchaseList[0].quantity], [[['P-1', 1]], 2, 2]);
+  });
+
+  test('following the advice to move works, and changes the plan', async () => {
+    const [s] = (await plan(tokens.doctor)).body.data.suggestions;
+    const move = (from, to, quantity) => api.post(`/api/inventory/boxes/${from}/items/${s.item._id}/transfer`).set(auth(tokens.doctor)).send({ to, quantity });
+    assert.equal((await move(s.moves[0].from._id, s.kit._id, 1)).status, 200);
+    const [next] = (await plan(tokens.doctor)).body.data.suggestions;
+    assert.deepEqual([next.kit.boxId, next.quantity, next.moves, next.buy], ['A-1', 2, [], 2]);
+    assert.equal((await move(s.kit._id, s.moves[0].from._id, 1)).status, 200);
   });
 
   test('regular use leads to an order before the kit falls short', async () => {
@@ -84,7 +95,9 @@ describe('Restock plan', () => {
     assert.deepEqual(kits(await plan(tokens.doctor)), ['A-1', 'P-1']);
     assert.deepEqual(kits(await plan(tokens.manager)), ['P-1']);
     assert.deepEqual(kits(await plan(tokens.manager, `?department=${A.admin._id}`)), ['P-1']);
-    assert.deepEqual(kits(await plan(tokens.admin, `?department=${A.admin._id}`)), ['A-1']);
+    const admin = await plan(tokens.admin, `?department=${A.admin._id}`);
+    assert.deepEqual(kits(admin), ['A-1']);
+    assert.ok(admin.body.data.suggestions.every((s) => s.moves.length === 0), 'no moves out of departments that are not shown');
   });
 
   test('is closed to employees and never shows another company', async () => {
